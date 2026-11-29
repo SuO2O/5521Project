@@ -1,11 +1,11 @@
-// Tests for the rules module shared by the CLI scripts and the browser UI.
+﻿// Tests for the rules module shared by the CLI scripts and the browser UI.
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
-const coreModule = require("../shared/htlc-core");
+const coreModule = require("../web/htlc-core");
 const core = coreModule.create(ethers);
 
-describe("shared/htlc-core (used by Task B scripts and Task C UI)", function () {
+describe("web/htlc-core (used by Task B scripts and Task C UI)", function () {
   it("derives the hashlock exactly as the contracts check it", function () {
     const preimage = `0x${"11".repeat(32)}`;
     // ethers.getBytes() gives the 32 raw bytes, which is what abi.encodePacked
@@ -68,3 +68,4 @@ describe("shared/htlc-core (used by Task B scripts and Task C UI)", function () 
     expect(() => coreModule.create()).to.throw(/requires an ethers instance/);
   });
 });
+

@@ -182,7 +182,6 @@ function resolveStatic(pathname) {
   if (pathname === "/vendor/ethers.umd.min.js") {
     return path.join(ROOT, "node_modules", "ethers", "dist", "ethers.umd.min.js");
   }
-  if (pathname.startsWith("/shared/")) return path.join(ROOT, pathname.slice(1));
   return path.join(ROOT, "web", pathname.slice(1));
 }
 
@@ -253,4 +252,5 @@ server.listen(PORT, HOST, () => {
   console.log("");
   console.log("  press Ctrl+C to stop");
 });
+
 

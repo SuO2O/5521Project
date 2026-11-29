@@ -1,4 +1,4 @@
-// The cross-chain HTLC protocol, independent of any CLI or console formatting.
+﻿// The cross-chain HTLC protocol, independent of any CLI or console formatting.
 //
 // The two chains are only ever touched through their own chain handles
 // (scripts/lib/chain.js). Nothing here makes a contract call to the other chain:
@@ -6,7 +6,7 @@
 // between two independent escrows.
 const { ethers } = require("ethers");
 
-const core = require("../../shared/htlc-core").create(ethers);
+const core = require("../../web/htlc-core").create(ethers);
 const { ROLES, shortHex } = require("./config");
 const { classify, decodeSwap, equalBytes32, isSameAddress } = require("./swapState");
 const { findEvent, sendTransaction } = require("./tx");
@@ -541,3 +541,4 @@ module.exports = {
   validActions,
   verifyLock,
 };
+

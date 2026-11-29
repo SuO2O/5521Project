@@ -5,7 +5,7 @@
 // account: the page picks the signer address from the selected actor, so it can
 // sign as Bob even while MetaMask's own account menu shows Alice. Network changes
 // are explicit (header buttons). The protocol rules are shared with the CLI
-// through /shared/htlc-core.js.
+// through /htlc-core.js.
 (function () {
   const { ethers } = window;
   const core = window.HtlcCore.create(ethers);
@@ -1676,6 +1676,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();
+
 
 
 

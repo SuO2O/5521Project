@@ -4,13 +4,15 @@ Implementation of **Task A (HTLC smart contracts, 25 marks)**,
 **Task B (cross-chain protocol and scripts, 20 marks)** and
 **Task C (browser UI, 10 marks)** of `COMP5521_HTLC_Project_2026.pdf`.
 
+See [CHANGES.md](CHANGES.md) for the main differences from the Lab 4 teaching example, the completed optional extensions and the known limitations.
+
 | Task | Deliverable | Status |
 | --- | --- | --- |
 | A | `ERC20HTLC` (MST on Ethereum Sepolia) + `ETHHTLC` (native ETH on Arbitrum Sepolia) | implemented, 62 tests |
 | B | deploy + configuration check, swap coordinator, cross-chain observer, timeout recovery, leftover-lock recovery | implemented, tested |
 | C | single-page MetaMask UI with a guided swap and recovery flow, served by a small local server | implemented, 7 shared-rule tests + smoke-tested page |
 
-89 tests pass locally (`npx hardhat test`). No test needs a public testnet; only
+91 tests pass locally (`npx hardhat test`). No test needs a public testnet; only
 the deployment and swap commands do.
 
 ## Project layout
@@ -21,8 +23,6 @@ contracts/
   ERC20HTLC.sol             MST escrow (ERC20 path), Ethereum Sepolia
   ETHHTLC.sol               native ETH escrow, Arbitrum Sepolia
   mocks/                    local test helpers (TestMST, re-entrant/rejecting recipients)
-shared/
-  htlc-core.js              protocol rules used by BOTH the scripts and the UI
 scripts/
   lib/config.js             chains, roles, timings, address/URL masking
   lib/chain.js              one handle per chain: provider, contracts, signers
@@ -47,6 +47,7 @@ web/
   index.html                the single page
   app.js                    wallet, both-chain reads, guided actions, feedback
   style.css                 styling
+  htlc-core.js              protocol rules used by BOTH the scripts and the UI
 test/
   ERC20HTLC.js              A1 / A3 / A4 / A5
   ETHHTLC.js                A2 / A3 / A4 / A5
@@ -56,6 +57,9 @@ test/
   helpers.js                fixtures and constants
 hardhat.config.js           Solidity 0.8.20, Sepolia + Arbitrum Sepolia
 ```
+
+All frontend files live in `web/`. `ethers.umd.min.js` is served from `node_modules` (a dependency, not a project file); `scripts/serveWeb.js` is the local dev server and RPC proxy, not browser code.
+
 
 ## Design: two self-contained escrows (Task A)
 
@@ -194,7 +198,7 @@ reaches the page.
 ```text
 MetaMask ──signs──► browser page ──reads──► local server ──JSON-RPC──► Sepolia / Arbitrum
                         │
-                        └─ /shared/htlc-core.js — the same hashlock and state rules as the CLI
+                        └─ /htlc-core.js — the same hashlock and state rules as the CLI
 ```
 
 Two reasons for the server instead of opening `index.html` directly:
@@ -397,7 +401,7 @@ npx hardhat test
 
 On Windows, if PowerShell blocks `npx.ps1`, use `npx.cmd` instead of `npx`.
 The suite is offline: it deploys local tokens/escrows on the in-process Hardhat
-network. A clean run ends with `89 passing`.
+network. A clean run ends with `91 passing`.
 
 ## Deploying and operating on the testnets
 
@@ -542,7 +546,7 @@ npm run params             # prints SWAP_PREIMAGE / SWAP_HASHLOCK / both swap id
 
 ## Test coverage
 
-`npx hardhat test` → **89 passing**.
+`npx hardhat test` → **91 passing**.
 
 | Area | Tests |
 | --- | --- |
@@ -588,6 +592,8 @@ Task C is implemented as above. The remaining project work is Task D (report and
 presentation) and Task E (live demonstration, 4 minutes: one successful swap and
 one timeout-recovery case — the runbook above covers both) and Task F (individual
 contribution table).
+
+
 
 
 

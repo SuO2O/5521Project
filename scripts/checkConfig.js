@@ -1,4 +1,4 @@
-// B1: verifies the two-chain configuration without sending any transaction.
+﻿// B1: verifies the two-chain configuration without sending any transaction.
 //
 //   node scripts/checkConfig.js [--json]
 //
@@ -154,7 +154,7 @@ async function main() {
     ui.heading("Settings");
     ui.line("amounts", `${report.settings.amounts.mst} MST  /  ${report.settings.amounts.eth} ETH`);
     ui.line("mst lock", `now + ${report.settings.timelockSeconds}s + ${report.settings.timelockMarginSeconds}s margin`);
-    ui.line("eth lock", `now + ${report.settings.timelockSeconds}s`);
+    ui.line("eth lock", `MST deadline − ${report.settings.timelockMarginSeconds}s margin`);
     ui.line("confirmations", report.settings.confirmations);
     if (report.settings.hashlockMatches !== undefined) {
       ui.line("swap params", report.settings.hashlockMatches ? "preimage matches hashlock" : "MISMATCH");
@@ -176,3 +176,4 @@ main().catch((error) => {
   console.error(`\n[FAIL] ${error.message}`);
   process.exitCode = 1;
 });
+
