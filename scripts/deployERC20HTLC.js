@@ -1,6 +1,5 @@
 // B1: deploy ERC20HTLC to Ethereum Sepolia and store its address in .env.
-//
-//   node scripts/deployERC20HTLC.js [--account bob] [--confirmations 2] [--no-save-env]
+
 const { parseArgs } = require("node:util");
 
 const { confirmations: configuredConfirmations, maskUrl, envValue } = require("./lib/config");

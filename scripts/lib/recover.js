@@ -1,9 +1,6 @@
 ﻿// Scan a chain for locks created by one escrow and, optionally, refund the ones
 // whose timelock has expired.
-//
-// A lock is never "cancelled": the only exits are claim (needs the preimage) and
-// refund (needs expiry + the original sender). This helper finds the leftovers —
-// from abandoned demo runs, for example — and returns them or refunds them.
+
 const { ethers } = require("ethers");
 
 const { classify, decodeSwap } = require("./swapState");
@@ -11,7 +8,6 @@ const { refundSide } = require("./protocol");
 
 const LOCKED_TOPIC = ethers.id("Locked(bytes32,address,address,address,uint256,bytes32,uint256)");
 
-/** getLogs with splitting and retries: free-tier providers cap ranges and rate. */
 async function fetchLogs(provider, filter, from, to, size, attempt = 0) {
   try {
     return await provider.getLogs({ ...filter, fromBlock: from, toBlock: to });
@@ -29,7 +25,7 @@ async function fetchLogs(provider, filter, from, to, size, attempt = 0) {
     throw error;
   }
 }
-/** First block at which `address` has code (binary search). */
+
 async function findDeploymentBlock(provider, address, latest) {
   let low = 0;
   let high = latest;
@@ -42,10 +38,6 @@ async function findDeploymentBlock(provider, address, latest) {
   return low;
 }
 
-/**
- * Every Locked event emitted by the escrow, with the current swap state.
- * Scans in chunks to stay inside provider log limits.
- */
 async function scanLocks(chain, { fromBlock, chunkSize } = {}) {
   const provider = chain.provider;
   const latest = await provider.getBlockNumber();
@@ -91,10 +83,6 @@ async function scanLocks(chain, { fromBlock, chunkSize } = {}) {
   return { startBlock, latestBlock: latest, chunkSize: size, locks: [...seen.values()] };
 }
 
-/**
- * Classify each lock and, when `execute` is set, refund every expired one to its
- * sender. Claimable locks are reported and left alone (a refund would revert).
- */
 async function recoverLocks(chain, { execute = false, confirmations = 1, fromBlock, chunkSize } = {}) {
   const scan = await scanLocks(chain, { fromBlock, chunkSize });
   const results = [];

@@ -3,7 +3,7 @@ pragma solidity ^0.8.20;
 
 import {ETHHTLC} from "../ETHHTLC.sol";
 
-/// @dev Test helper only: a swap recipient that tries to re-enter `claim`
+/// @dev A swap recipient that tries to re-enter `claim`
 ///      from inside the ETH payout callback. Used to prove that `nonReentrant`
 ///      plus the claim-before-pay state write blocks double spending.
 contract ReentrantReceiver {

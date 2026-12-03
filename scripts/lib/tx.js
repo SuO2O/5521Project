@@ -11,13 +11,6 @@ function explainError(error, prefix) {
   return `${prefix}: ${reason}`;
 }
 
-/**
- * Sends a transaction, waits for `confirmations` blocks and returns both the
- * ethers transaction, the receipt, and a print-friendly summary.
- *
- * Task B requires every step to wait for confirmation and expose the hash, so
- * nothing else in the scripts calls `.wait()` directly.
- */
 async function sendTransaction(txPromise, { chain, label, confirmations = 1 }) {
   let tx;
   try {
@@ -54,7 +47,6 @@ async function sendTransaction(txPromise, { chain, label, confirmations = 1 }) {
   };
 }
 
-/** Parses the first event called `eventName` out of a receipt, or null. */
 function findEvent(chain, receipt, eventName) {
   const iface = chain.htlc.interface;
   for (const log of receipt.logs) {

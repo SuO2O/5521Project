@@ -1,8 +1,5 @@
-// Protocol rules shared by the Task B scripts and the Task C browser UI.
-//
-// Loaded as a plain <script> in the browser (it defines window.HtlcCore) and
-// with require() in Node. ethers is injected, so this file has no imports of
-// its own and cannot drift between the CLI and the UI.
+// Protocol rules
+
 (function (root, factory) {
   if (typeof module === "object" && typeof module.exports === "object") {
     module.exports = factory();
@@ -12,7 +9,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const STATE_NAMES = ["None", "Active", "Claimed", "Refunded"];
 
-  /** "3h 12m 5s" / "48s" — used by scripts and by the UI countdown. */
+
   function formatDuration(seconds) {
     const abs = Math.abs(Math.round(seconds));
     const hours = Math.floor(abs / 3600);
@@ -25,7 +22,7 @@
     return parts.join(" ");
   }
 
-  /** Unix seconds -> "2026-11-25T13:07:24Z" (UTC, no milliseconds). */
+
   function formatTimestamp(unixSeconds) {
     return new Date(unixSeconds * 1000).toISOString().replace(".000Z", "Z");
   }
@@ -41,7 +38,7 @@
       return /^0x[0-9a-fA-F]{64}$/.test(String(value));
     }
 
-    /** Must match HTLCBase.claim: keccak256(abi.encodePacked(preimage)). */
+    //Must match HTLCBase.claim: keccak256(abi.encodePacked(preimage))
     function hashlockFor(preimage) {
       if (!isValidBytes32(preimage)) {
         throw new Error(`The preimage must be 32 bytes of hex (0x + 64 characters), got "${preimage}".`);
@@ -49,7 +46,7 @@
       return ethers.keccak256(ethers.solidityPacked(["bytes32"], [preimage]));
     }
 
-    /** ethers Result from getSwap -> plain object with a named state. */
+
     function decodeSwap(raw) {
       const stateCode = Number(raw.state);
       return {
@@ -64,7 +61,7 @@
       };
     }
 
-    /** Labels a swap using the observing chain's own block timestamp. */
+  
     function classify(swap, now) {
       const exists = swap.state !== "None";
       const active = swap.state === "Active";

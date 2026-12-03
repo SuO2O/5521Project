@@ -3,10 +3,10 @@ pragma solidity ^0.8.20;
 
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
-/// @title HTLCBase - shared state machine for the two COMP5521 HTLC escrows
+/// @title HTLCBase - shared state machine for the two HTLC escrows
 /// @notice Implements the lock / claim / refund state machine that both
-///         `ERC20HTLC` (MST on Ethereum Sepolia) and `ETHHTLC` (native ETH on
-///         Arbitrum Sepolia) share. Each concrete contract only decides how the
+///         `ERC20HTLC` (MST) and `ETHHTLC`
+///         share. Each concrete contract only decides how the
 ///         locked asset is taken in and paid out.
 /// @dev Design notes
 ///      - A swap is identified by a caller-supplied `bytes32 swapId`. The id is
@@ -83,9 +83,6 @@ abstract contract HTLCBase is ReentrancyGuard {
     error InvalidPreimage();
     error EthTransferFailed(address to, uint256 amount);
 
-    // ---------------------------------------------------------------------
-    // Views
-    // ---------------------------------------------------------------------
 
     /// @notice Returns the full record of `swapId`. The struct is all-zero
     ///         (state `None`) when the swap does not exist.
@@ -104,10 +101,6 @@ abstract contract HTLCBase is ReentrancyGuard {
         Swap storage swap = _swaps[swapId];
         return swap.state == SwapState.Active && block.timestamp >= swap.timelock;
     }
-
-    // ---------------------------------------------------------------------
-    // State transitions
-    // ---------------------------------------------------------------------
 
     /// @notice Claim a locked asset by revealing the preimage behind the hashlock.
     /// @dev Only the designated recipient may call, only while the swap is
@@ -147,9 +140,6 @@ abstract contract HTLCBase is ReentrancyGuard {
         emit Refunded(swapId);
     }
 
-    // ---------------------------------------------------------------------
-    // Internal helpers / asset hooks
-    // ---------------------------------------------------------------------
 
     /// @dev Validates the common protocol fields, stores the swap as `Active`,
     ///      takes custody of the asset and emits `Locked`.

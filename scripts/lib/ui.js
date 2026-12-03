@@ -1,6 +1,4 @@
-﻿// Plain-ASCII console helpers shared by the Part B scripts.
-// ASCII only, so output renders in any Windows terminal.
-const { formatDuration, formatTimestamp } = require("../../web/htlc-core");
+﻿const { formatDuration, formatTimestamp } = require("../../web/htlc-core");
 
 function heading(title) {
   console.log(`\n${title}`);

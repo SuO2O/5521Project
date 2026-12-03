@@ -1,12 +1,5 @@
 ﻿// Task C: serve the browser UI and proxy read-only RPC calls.
-//
-//   npm run ui            (then open http://127.0.0.1:8080)
-//
-// Why a server instead of opening index.html directly:
-//   - MetaMask gives file:// pages a hard time, and the page must be able to read
-//     BOTH chains at once, while MetaMask is connected to only one.
-//   - The RPC endpoints in .env embed API keys. The browser only receives public
-//     addresses; JSON-RPC reads are proxied here, so no secret reaches the page.
+
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -26,7 +19,7 @@ const HOST = "127.0.0.1";
 const PORT = Number(process.env.WEB_PORT || 8080);
 const ROOT = path.resolve(__dirname, "..");
 
-// Used only if MetaMask has to add the network. Public endpoints, no API keys.
+
 const PUBLIC_RPC = {
   sepolia: "https://rpc.sepolia.org",
   arbitrum: "https://sepolia-rollup.arbitrum.io/rpc",
@@ -147,9 +140,7 @@ async function proxyRpc(req, res, chainName) {
     });
     const text = await upstream.text();
 
-    // Turn provider-level failures (429, 5xx) into a JSON-RPC error with a
-    // readable message, so the page can say "rate limited" instead of
-    // "missing response for request".
+
     if (!upstream.ok) {
       let ids = null;
       try {

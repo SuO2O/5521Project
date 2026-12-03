@@ -1,8 +1,4 @@
-﻿// Central configuration for the Part B cross-chain scripts.
-//
-// Everything is read from 5521Project/.env. Private keys are only ever turned
-// into signer objects in chain.js; no module prints a key, an RPC URL or the
-// preimage unless a script explicitly says so.
+﻿// Configuration for the Part B cross-chain scripts.
 const path = require("node:path");
 
 const ENV_PATH = path.resolve(__dirname, "..", "..", ".env");
@@ -45,14 +41,12 @@ const CHAIN_ALIASES = {
   "arbitrum-sepolia": "arbitrum",
 };
 
-/// Configured testnet accounts. Alice is signer 0 in Lab 4, Bob is signer 1.
 const ACCOUNTS = {
   alice: { keyEnv: "ALICE_PRIVATE_KEY", addressEnv: "ALICE_ADDRESS" },
   bob: { keyEnv: "BOB_PRIVATE_KEY", addressEnv: "BOB_ADDRESS" },
 };
 
-/// Who sends which asset. Alice sends MST and receives ETH; Bob sends ETH and
-/// receives MST — the same roles as the Lab 4 demo.
+
 const ROLES = {
   mstSender: "alice",
   mstRecipient: "bob",
@@ -73,7 +67,6 @@ function requireEnv(name) {
   return value;
 }
 
-/** Accepts "sepolia" / "arbitrum" and the usual aliases. */
 function chainConfig(name) {
   const key = CHAIN_ALIASES[String(name).toLowerCase()];
   if (!key) {
@@ -82,7 +75,7 @@ function chainConfig(name) {
   return CHAINS[key];
 }
 
-/** Both chains, in protocol order (first lock, then counterparty lock). */
+
 function allChains() {
   return [CHAINS.sepolia, CHAINS.arbitrum];
 }
@@ -102,11 +95,7 @@ function timelockSeconds() {
   return value;
 }
 
-/**
- * The MST lock is created first, so it must stay claimable longer than the ETH
- * lock: otherwise the party that reveals the preimage on Arbitrum could run out
- * of time to claim on Sepolia. This margin is added to the MST deadline.
- */
+
 function timelockMarginSeconds() {
   const value = Number(envValue("TIMELOCK_MARGIN_SECONDS") || 600);
   if (!Number.isInteger(value) || value < 60) {
@@ -132,7 +121,7 @@ function swapParamsFromEnv() {
   };
 }
 
-/** Short 0x1234…abcd form for logs. Never used for the preimage. */
+
 function shortHex(value, head = 6, tail = 4) {
   if (!value) return "(unset)";
   const text = String(value);
@@ -140,7 +129,7 @@ function shortHex(value, head = 6, tail = 4) {
   return `${text.slice(0, head)}…${text.slice(-tail)}`;
 }
 
-/** Keep RPC endpoints (which embed API keys) out of logs. */
+
 function maskUrl(url) {
   if (!url) return "(unset)";
   try {
@@ -150,8 +139,6 @@ function maskUrl(url) {
     return "(invalid URL)";
   }
 }
-
-/** Address with the configured account name when known, e.g. "alice (0xeD8a…36FC)". */
 function labelAddress(address) {
   if (!address) return "(none)";
   for (const [role, meta] of Object.entries(ACCOUNTS)) {
@@ -163,7 +150,7 @@ function labelAddress(address) {
   return shortHex(address);
 }
 
-/** Does a configured account own this address? Returns "alice" / "bob" / null. */
+
 function configuredRoleFor(address) {
   if (!address) return null;
   for (const [role, meta] of Object.entries(ACCOUNTS)) {

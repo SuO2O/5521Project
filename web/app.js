@@ -1,11 +1,4 @@
-﻿// Task C: single-page browser UI for the cross-chain HTLC swap.
-//
-// Reads go through the local server's read-only RPC proxy, so both chains can be
-// observed at the same time. Writes are signed by MetaMask with an explicit
-// account: the page picks the signer address from the selected actor, so it can
-// sign as Bob even while MetaMask's own account menu shows Alice. Network changes
-// are explicit (header buttons). The protocol rules are shared with the CLI
-// through /htlc-core.js.
+﻿// Browser UI for the cross-chain HTLC swap.
 (function () {
   const { ethers } = window;
   const core = window.HtlcCore.create(ethers);
@@ -30,7 +23,7 @@
     decimals: 18,
     busy: false,
     revealPreimage: false,
-    demoAll: false, // demo mode: show every action and let the contract reject the invalid ones
+    demoAll: false, 
     refreshing: false,
     retryTimer: null,
     failStreak: 0,
@@ -39,7 +32,6 @@
 
   const $ = (id) => document.getElementById(id);
 
-  // ---------------------------------------------------------------- boot
 
   async function boot() {
     try {
@@ -93,7 +85,6 @@
     banner.classList.remove("hidden");
   }
 
-  // -------------------------------------------------------------- wallet
 
   async function refreshWallet() {
     state.walletProvider = new ethers.BrowserProvider(window.ethereum);
@@ -249,8 +240,7 @@
     const cfg = state.config.chains[chainName];
     if (state.chainId !== cfg.chainId) {
       if (state.demoAll) {
-        // In the demo, switching networks is part of the flow, so do it on demand.
-        log("info", `Demo mode: asking MetaMask to switch to ${cfg.label}...`);
+        log("info", `Asking MetaMask to switch to ${cfg.label}...`);
         await switchNetwork(chainName);
       }
       if (state.chainId !== cfg.chainId) {
@@ -260,7 +250,6 @@
     return state.walletProvider.getSigner(address);
   }
 
-  // ----------------------------------------------------------- read side
 
   async function loadDecimals() {
     const cfg = state.config.chains.sepolia;
@@ -412,7 +401,7 @@
     ]);
   }
 
-  // --------------------------------------------------------------- fees
+
 
   async function gasOverrides(chainName) {
     const provider = state.read[chainName];
@@ -449,7 +438,6 @@
     }
   }
 
-  // ---------------------------------------------------------- write side
 
   async function run(label, action, role) {
     if (state.busy) return;
@@ -570,8 +558,7 @@
       const mstLock = await readMstLock();
       const block = await state.read.arbitrum.getBlock("latest");
       const margin = Number(state.swap.marginSeconds);
-      // The margin comes off the MST deadline, so the MST always expires exactly
-      // `margin` after the ETH no matter how long Bob waited to lock it.
+
       const deadline = Number(mstLock.timelock) - margin;
       if (deadline <= block.timestamp + 60) {
         throw new Error(
@@ -754,7 +741,6 @@
     }, "bob");
   }
 
-  // ----------------------------------------------------- leftover locks
 
   async function fetchLogsChunked(provider, address, topics, fromBlock, toBlock, chunkSize = 5000) {
     const logs = [];
@@ -775,11 +761,7 @@
     return logs;
   }
 
-  /**
-   * Refund Alice's MST locks that expired without being claimed. Button equivalent
-   * of `npm run recover -- --chain sepolia --execute`: scans the escrow's Locked
-   * events (last ~7 days) and refunds every Active+expired lock sent by Alice.
-   */
+  //Refund Alice's MST locks that expired without being claimed
   async function recoverHeldMst() {
     if (state.busy) return;
     state.busy = true;
@@ -892,7 +874,7 @@
       failures.length > 0 ? `Failed: ${failures.join("; ")}` : "",
     ].filter(Boolean));
   }
-  // ------------------------------------------------------------- render
+
 
   function chainHasSwap() {
     return ["mst", "eth"].some((leg) => {
@@ -937,7 +919,7 @@
     }
   }
 
-  /** Prominent result banner directly under the buttons that produced it. */
+
   function setFeedback(targetId, kind, title, lines = []) {
     const box = $(targetId);
     if (!box) return;
@@ -1064,9 +1046,7 @@
     const ethReadOk = chainReadOk("eth");
 
     if (state.demoAll) {
-      // Demo mode: show every action and let the contracts decide. Invalid
-      // attempts are sent and revert with their custom error (for example a
-      // second claim reverts with SwapNotActive), which is the point of the demo.
+    
       const ready = Boolean(state.swap && state.swap.hashlock);
       for (const id of ["approve-mst", "lock-mst", "claim-eth", "refund-mst", "verify-mst", "lock-eth", "claim-mst", "refund-eth"]) {
         showAction(id, true, ready && !state.busy, ready ? "Demo: attempt this action even if it is not valid right now" : "Generate a swap first");
@@ -1094,7 +1074,7 @@
         networkTitle("arbitrum", "Refund the expired ETH lock"));
     }
 
-    // A short note explains why a card has no actionable button.
+    
     const aliceHasAction = isShown('approve-mst') || isShown('lock-mst') || isShown('claim-eth') || isShown('refund-mst');
     const bobHasAction = isShown('verify-mst') || isShown('lock-eth') || isShown('claim-mst') || isShown('refund-eth');
     $(`actor-alice-note`).textContent = actorNote("alice", {
@@ -1348,7 +1328,6 @@
     return "Waiting for the next step.";
   }
 
-  // -------------------------------------------------------------- events
 
   function wireEvents() {
     $("connect").addEventListener("click", connect);
@@ -1526,7 +1505,6 @@
     };
   }
 
-  // ------------------------------------------------------------- storage
 
   function saveSwap() {
     try {
@@ -1569,7 +1547,7 @@
     }
   }
 
-  // ------------------------------------------------------------- helpers
+ 
 
   function roleFor(address) {
     if (!address) return null;

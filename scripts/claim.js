@@ -1,13 +1,6 @@
 // Claim one leg (or both) with the preimage, but only while a claim is the
 // valid action for the current on-chain state.
-//
-//   npm run claim
-//   npm run claim -- --chain sepolia
-//   npm run claim -- --preimage 0x...
-//
-// The script reads the swap first and refuses (with the reason) when the swap is
-// missing, already completed or expired. That refusal is the B4 requirement:
-// never offer a claim that can no longer succeed.
+
 const { parseArgs } = require("node:util");
 
 const { chainConfig, confirmations: configuredConfirmations, shortHex, swapParamsFromEnv } = require("./lib/config");

@@ -6,12 +6,7 @@ const { loadArtifact } = require("./artifacts");
 const { openProvider } = require("./chain");
 const { updateEnvFile } = require("./envFile");
 
-/**
- * Deploys one HTLC contract on one chain, then records its address in .env.
- *
- * The chain id is checked by openProvider before anything is sent, so a
- * mis-pointed RPC endpoint cannot deploy the wrong contract to the wrong chain.
- */
+
 async function deployHtlc(chainName, { account = "alice", confirmations = 1, saveEnv = true } = {}) {
   const cfg = chainConfig(chainName);
   const { provider, signers } = await openProvider(chainName);

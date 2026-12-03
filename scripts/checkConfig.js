@@ -1,10 +1,5 @@
 ﻿// B1: verifies the two-chain configuration without sending any transaction.
-//
-//   node scripts/checkConfig.js [--json]
-//
-// Checks the RPC endpoints, chain ids, deployed addresses, participants,
-// balances, the shared hashlock and the timelock settings. Exits non-zero if
-// anything is missing, so it can be run right before a demo.
+
 const { parseArgs } = require("node:util");
 const { ethers } = require("ethers");
 

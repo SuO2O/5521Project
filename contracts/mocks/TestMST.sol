@@ -3,7 +3,7 @@ pragma solidity ^0.8.20;
 
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 
-/// @dev Test helper only. The Sepolia flow uses the Lab 3 `MySimpleToken`
+/// @dev The Sepolia flow uses the MST
 ///      deployment (MST_ADDRESS); this local token exists so the Hardhat test
 ///      suite can run without touching a public testnet.
 contract TestMST is ERC20 {

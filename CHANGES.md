@@ -1,12 +1,10 @@
-# Changes from the Lab 4 teaching example
+# Changes from Lab 4
 
-This project keeps the Lab 4 HTLC idea — one secret, two locks, claim with the preimage — but turns the single-chain classroom demo into a two-chain swap. The Lab 4 code is **not modified**; this is a separate implementation that uses the Lab 3 MST token on Ethereum Sepolia and native ETH on Arbitrum Sepolia.
+This project keeps the Lab 4 HTLC idea of one secret, two locks, claim with the preimage. However, it changes from single-chain swap to a two-chain swap using the Lab 3 MST token on Ethereum Sepolia and native ETH on Arbitrum Sepolia.
 
-Lab 4 reference: `Lab4-COMP5521-2026/contracts/SimpleHTLC.sol` — one contract on Sepolia, two asset paths, `claim` only, **no refund**, no cross-chain coordination and no UI.
+## Summary of Changes
 
-## At a glance
-
-| Area | Lab 4 teaching example | This project |
+| Area | Lab 4 | This project |
 | --- | --- | --- |
 | Chains | One chain (Sepolia) | Two chains: Sepolia + Arbitrum Sepolia |
 | Contracts | One `SimpleHTLC` for both assets | `ERC20HTLC` and `ETHHTLC`, sharing `HTLCBase` |
@@ -85,7 +83,7 @@ Lab 4 runs a sequence of small Hardhat scripts and asks the operator to copy val
 - **B4 recovery** — [`refund.js`](scripts/refund.js) / `refundSide` and [`claim.js`](scripts/claim.js) / `claimSide` refuse invalid actions with `ProtocolRefusal` before sending a transaction; `refund --wait` polls to expiry.
 - **Reliability** — [`lib/tx.js`](scripts/lib/tx.js) waits for `CONFIRMATIONS` blocks and returns hash/block/explorer link for every step; [`lib/chain.js`](scripts/lib/chain.js) uses `NonceManager` so several sequential transactions from one account do not collide.
 
-## 3. Browser UI (Task C)
+## 3. Browser UI
 
 Lab 4 has no UI. This project adds a single-page MetaMask app served by [`scripts/serveWeb.js`](scripts/serveWeb.js):
 
@@ -111,9 +109,8 @@ These go **beyond** the Lab 4 teaching example:
 8. **RPC-failure handling** — snapshot retention, retry/backoff, readable rate-limit errors.
 9. **Dynamic fee handling** — EIP-1559 fees read from the target chain, with one retry at doubled fees after a “max fee per gas less than block base fee” rejection.
 
-## 5. Known limitations and incomplete/non-required parts
+## 5. Incomplete Requirements
 
-No required Task A, B or C item is knowingly missing. The following are limitations, deliberate non-goals, or optional hardening that is not implemented:
 
 ### Protocol and trust model
 

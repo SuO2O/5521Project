@@ -6,7 +6,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {HTLCBase} from "./HTLCBase.sol";
 
 /// @title ERC20HTLC - MST escrow for the Ethereum Sepolia side of the swap
-/// @notice Locks an ERC20 asset (the Lab 3 `MySimpleToken`, MST) so that only
+/// @notice Locks an ERC20 asset (MST) so that only
 ///         the designated recipient can claim it with the hashlock preimage
 ///         before the timelock, or the sender can reclaim it afterwards.
 /// @dev This contract never reads or calls anything on the other chain. It is a
@@ -17,7 +17,7 @@ contract ERC20HTLC is HTLCBase {
 
     /// @notice Lock `amount` of `token` for `recipient` under a hashlock.
     /// @dev The caller must have approved this contract for at least `amount`
-    ///      beforehand (Lab 4 style `approve` + `lock`). The token is pulled in
+    ///      beforehand. The token is pulled in
     ///      with `SafeERC20.safeTransferFrom`, so both standard tokens and
     ///      tokens that do not return a bool are handled safely.
     ///      The swap record is written as `Active` before the token transfer

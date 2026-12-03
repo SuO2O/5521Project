@@ -1,10 +1,10 @@
-# COMP5521 2026 Project — cross-chain HTLC swap
+# COMP5521 2026 Project: Cross-Chain HTLC Swap
 
 Implementation of **Task A (HTLC smart contracts, 25 marks)**,
 **Task B (cross-chain protocol and scripts, 20 marks)** and
 **Task C (browser UI, 10 marks)** of `COMP5521_HTLC_Project_2026.pdf`.
 
-See [CHANGES.md](CHANGES.md) for the main differences from the Lab 4 teaching example, the completed optional extensions and the known limitations.
+See [CHANGES.md](CHANGES.md) for the main differences from the Lab 4, the completed optional extensions and the known limitations.
 
 | Task | Deliverable | Status |
 | --- | --- | --- |

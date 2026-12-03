@@ -1,13 +1,4 @@
 // B2: the full cross-chain swap in one reproducible command.
-//
-//   npm run swap
-//   npm run swap -- --timelock 180 --mst-amount 100 --eth-amount 0.001
-//
-// Steps: generate preimage/hashlock -> approve + lock MST on Sepolia -> verify
-// the recorded lock -> lock ETH on Arbitrum Sepolia -> verify -> claim ETH
-// (which publishes the preimage) -> claim MST with the preimage read back from
-// the ETH claim. Every transaction waits for a confirmation and is reported with
-// its hash and explorer link.
 const { parseArgs } = require("node:util");
 const { ethers } = require("ethers");
 

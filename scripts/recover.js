@@ -1,12 +1,5 @@
 ﻿// Find leftover locks in the escrows and refund the expired ones.
-//
-//   npm run recover                  # report only (both chains)
-//   npm run recover -- --execute     # refund every expired lock to its sender
-//   npm run recover -- --chain sepolia --execute
-//   npm run recover -- --from-block 12200000 --chunk 2000
-//
-// A lock can never be cancelled: claim (preimage) and refund (after expiry, by
-// the sender) are the only exits. This command performs the refund side.
+
 const { parseArgs } = require("node:util");
 const { ethers } = require("ethers");
 
