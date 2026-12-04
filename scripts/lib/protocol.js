@@ -1,18 +1,20 @@
-// The cross-chain HTLC protocol, independent of any CLI or console formatting.
+﻿// The cross-chain HTLC protocol, independent of any CLI or console formatting.
 //
 // The two chains are only ever touched through their own chain handles
 // (scripts/lib/chain.js). Nothing here makes a contract call to the other chain:
 // coordination happens by reading public state and by passing the same preimage
 // between two independent escrows.
-const { randomBytes } = require("node:crypto");
 const { ethers } = require("ethers");
 
+const core = require("../../web/htlc-core").create(ethers);
 const { ROLES, shortHex } = require("./config");
 const { classify, decodeSwap, equalBytes32, isSameAddress } = require("./swapState");
 const { findEvent, sendTransaction } = require("./tx");
 const { formatDuration, formatTimestamp } = require("./ui");
 
 const MIN_GAS_WEI = ethers.parseEther("0.0002");
+
+const { hashlockFor, isValidBytes32, randomBytes32 } = core;
 
 /**
  * Raised when the requested action is not valid for the current on-chain state
@@ -29,22 +31,6 @@ class ProtocolRefusal extends Error {
 
 function refuse(message) {
   throw new ProtocolRefusal(message);
-}
-
-function randomBytes32() {
-  return `0x${randomBytes(32).toString("hex")}`;
-}
-
-function isValidBytes32(value) {
-  return /^0x[0-9a-fA-F]{64}$/.test(String(value));
-}
-
-/** The contracts check keccak256(abi.encodePacked(preimage)), i.e. 32 raw bytes. */
-function hashlockFor(preimage) {
-  if (!isValidBytes32(preimage)) {
-    throw new Error(`The preimage must be 32 bytes of hex (0x + 64 characters), got "${preimage}".`);
-  }
-  return ethers.keccak256(ethers.solidityPacked(["bytes32"], [preimage]));
 }
 
 function newSwapId() {
@@ -266,9 +252,20 @@ async function executeSwap({
   const mstNow = (await mstChain.latestBlock()).timestamp;
   const ethNow = (await ethChain.latestBlock()).timestamp;
   const mstTimelock = mstNow + timelockSeconds + marginSeconds;
-  const ethTimelock = ethNow + timelockSeconds;
-  if (mstTimelock <= mstNow + 60 || ethTimelock <= ethNow + 60) {
+  // The ETH leg must expire *before* the MST leg by at least the margin, however
+  // long Bob waits before locking. Take the margin off the MST deadline instead of
+  // adding it to the ETH clock; otherwise a slow second lock shrinks (or reverses)
+  // the safety window.
+  const ethTimelock = mstTimelock - marginSeconds;
+  if (mstTimelock <= mstNow + 60) {
     throw new Error("The timelock must leave at least a minute before expiry.");
+  }
+  if (ethTimelock <= ethNow + 60) {
+    throw new Error(
+      `Too late to lock the ETH leg safely: the MST expires at ${formatTimestamp(mstTimelock)}, ` +
+        `which leaves less than a minute for the ETH leg after the ${marginSeconds}s margin. ` +
+        `Start a new swap with a longer timelock.`
+    );
   }
 
   const mstSwapId = newSwapId();
@@ -544,3 +541,4 @@ module.exports = {
   validActions,
   verifyLock,
 };
+
