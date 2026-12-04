@@ -1,11 +1,5 @@
 // B3: observe both chains independently and report the state of both swaps.
-//
-//   npm run status
-//   npm run status -- --json
-//   npm run status -- --chain sepolia --erc20-swap-id 0x...
-//
-// Each side is one ordinary RPC read of that chain's own contract. The two
-// contracts never call each other; nothing in this script assumes otherwise.
+
 const { parseArgs } = require("node:util");
 const { ethers } = require("ethers");
 

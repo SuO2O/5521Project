@@ -1,7 +1,5 @@
 // Loads compiled ABIs from Hardhat's artifacts/ directory.
-//
-// The scripts talk to two public testnets over plain JSON-RPC, so they do not
-// use the Hardhat runtime; they only need the ABIs Hardhat produced.
+
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -33,7 +31,7 @@ function findArtifactFile(contractName) {
   return null;
 }
 
-/** Returns { abi, bytecode } for a compiled contract. */
+
 function loadArtifact(contractName) {
   if (cache.has(contractName)) return cache.get(contractName);
   const file = findArtifactFile(contractName);

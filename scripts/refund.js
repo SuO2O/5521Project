@@ -1,13 +1,5 @@
 // B4: coordinate the timeout-recovery path.
-//
-//   npm run refund
-//   npm run refund -- --chain sepolia
-//   npm run refund -- --wait --wait-timeout 600
-//
-// For each chain the script reads the swap, checks that the timelock has
-// expired and that the configured signer is the original sender, and only then
-// sends the refund. Anything else is reported with the reason instead of being
-// attempted — no claim or refund is offered that the current state forbids.
+
 const { parseArgs } = require("node:util");
 
 const { chainConfig, confirmations: configuredConfirmations, swapParamsFromEnv } = require("./lib/config");
@@ -27,7 +19,7 @@ function selectedChainNames(value) {
   return [chainConfig(text).name];
 }
 
-/** Polls until the swap is refundable, a terminal state is reached, or time runs out. */
+
 async function waitForRefundable(chain, swapId, timeoutSeconds) {
   const deadline = Date.now() + timeoutSeconds * 1000;
   let observation = await protocol.observe(chain, swapId);

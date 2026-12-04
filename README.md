@@ -1,319 +1,431 @@
-# COMP5521 2026 Project — cross-chain HTLC swap
+# COMP5521 2026: Cross-Chain HTLC Swap
 
-Implementation of **Task A (HTLC smart contracts, 25 marks)** and
-**Task B (cross-chain protocol and scripts, 20 marks)** of
-`COMP5521_HTLC_Project_2026.pdf`. Task C (browser UI) builds on the scripts and
-contracts described here.
+A two-chain atomic swap between **MST on Ethereum Sepolia** and **native ETH on Arbitrum Sepolia**. Alice locks MST for Bob, Bob locks ETH for Alice, Alice claims the ETH to reveal the secret, and Bob uses that secret to claim the MST. If a lock is never claimed, its original sender can refund it after the deadline.
+
+The project covers all three tasks:
 
 | Task | Deliverable | Status |
 | --- | --- | --- |
-| A | `ERC20HTLC` (MST on Ethereum Sepolia) + `ETHHTLC` (native ETH on Arbitrum Sepolia) | implemented, 62 tests |
-| B | deploy + configuration check, swap coordinator, cross-chain observer, timeout recovery | implemented, 16 tests |
+| A | `ERC20HTLC` (MST on Sepolia) and `ETHHTLC` (ETH on Arbitrum Sepolia), sharing `HTLCBase` | Implemented |
+| B | Deployment/configuration, swap coordinator, independent observation and timeout recovery | Implemented |
+| C | Single-page MetaMask UI served by a local Node.js server | Implemented |
 
-78 tests pass locally (`npx hardhat test`). No test or script needs a public
-testnet except the deployment/swap commands themselves.
+See [CHANGES.md](CHANGES.md) for the differences from Lab 4, and [REPORT.docx](REPORT.docx) for the project report.
 
-## Project layout
+---
+
+## 1. Installation
+
+### Prerequisites
+
+- **Node.js 20 LTS** (or another current LTS) and npm.
+- **MetaMask** in a desktop browser.
+- Two **disposable testnet accounts** (Alice and Bob) with a little Sepolia ETH.
+- Alice needs **Sepolia MST** for the swap and Sepolia ETH for gas.
+- Bob needs **Arbitrum Sepolia ETH** for the 0.001 ETH lock plus gas, and Sepolia ETH for the MST claim gas.
+- An RPC endpoint for each chain (Infura, Alchemy or another provider).
+
+> Use testnet funds only. Never commit `.env`, and never use mainnet private keys.
+
+### Install the dependencies
+
+From the project root:
+
+```bash
+npm install
+```
+
+### Create `.env`
+
+The repository contains a template:
+
+```bash
+# macOS / Linux
+cp .env.example .env
+
+# Windows PowerShell
+Copy-Item .env.example .env
+```
+
+Fill in the RPC URLs, the two private keys and addresses, and the Lab 3 MST address. The full list is in Section 2. A minimal `.env` for a fresh deployment looks like this:
+
+```env
+SEPOLIA_RPC_URL=https://sepolia.infura.io/v3/YOUR_PROJECT_ID
+ARBITRUM_SEPOLIA_RPC_URL=https://arbitrum-sepolia.infura.io/v3/YOUR_PROJECT_ID
+
+ALICE_PRIVATE_KEY=0x...
+BOB_PRIVATE_KEY=0x...
+ALICE_ADDRESS=0x...
+BOB_ADDRESS=0x...
+
+MST_ADDRESS=0x...
+
+# Filled in by the deployment scripts
+SEPOLIA_ERC20_HTLC_ADDRESS=
+ARBITRUM_ETH_HTLC_ADDRESS=
+
+# Optional demo defaults (these are also the code defaults)
+ERC20_AMOUNT=1
+ETH_AMOUNT=0.001
+TIMELOCK_SECONDS=3600
+TIMELOCK_MARGIN_SECONDS=600
+CONFIRMATIONS=1
+```
+
+`ALICE_ADDRESS` and `BOB_ADDRESS` must be the addresses derived from the two private keys; the scripts check this and refuse to sign if they disagree.
+
+### Compile
+
+```bash
+npm run compile
+# or
+npx hardhat compile
+```
+
+> On Windows, if PowerShell blocks `npx.ps1`, use `npx.cmd` instead.
+
+---
+
+## 2. Network configuration
+
+The two legs deliberately live on two chains:
+
+| Role | Network | Chain ID | RPC variable | Explorer |
+| --- | --- | --- | --- | --- |
+| MST escrow (`ERC20HTLC`) | Ethereum Sepolia | `11155111` | `SEPOLIA_RPC_URL` | <https://sepolia.etherscan.io> |
+| ETH escrow (`ETHHTLC`) | Arbitrum Sepolia | `421614` | `ARBITRUM_SEPOLIA_RPC_URL` | <https://sepolia.arbiscan.io> |
+
+The roles are fixed in `scripts/lib/config.js`:
+
+| Actor | Sends | Receives |
+| --- | --- | --- |
+| **Alice** | MST on Sepolia | ETH on Arbitrum Sepolia |
+| **Bob** | ETH on Arbitrum Sepolia | MST on Sepolia |
+
+`hardhat.config.js` exposes the networks as `sepolia` and `arbitrumSepolia`; the task scripts also accept the aliases `eth`, `ethereum`, `arb` and `arbitrum`.
+
+### `.env` reference
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `SEPOLIA_RPC_URL` | yes | Ethereum Sepolia RPC endpoint |
+| `ARBITRUM_SEPOLIA_RPC_URL` | yes | Arbitrum Sepolia RPC endpoint |
+| `ALICE_PRIVATE_KEY` | yes | Alice's signing key (testnet only) |
+| `BOB_PRIVATE_KEY` | yes | Bob's signing key (testnet only) |
+| `ALICE_ADDRESS`, `BOB_ADDRESS` | yes | Must match the keys above |
+| `MST_ADDRESS` | yes | Lab 3 `MySimpleToken` on Sepolia |
+| `SEPOLIA_ERC20_HTLC_ADDRESS` | after deploy | Written by `npm run deploy:sepolia` |
+| `ARBITRUM_ETH_HTLC_ADDRESS` | after deploy | Written by `npm run deploy:arbitrum` |
+| `SWAP_PREIMAGE`, `SWAP_HASHLOCK` | after `swap`/`params` | Secret and its hash |
+| `ERC20_SWAP_ID`, `ETH_SWAP_ID` | after `swap` | The two independent swap ids |
+| `ERC20_AMOUNT`, `ETH_AMOUNT` | optional | Demo amounts; defaults `1` and `0.001` |
+| `TIMELOCK_SECONDS` | optional | Base timelock; default `3600` |
+| `TIMELOCK_MARGIN_SECONDS` | optional | How much later the MST expires than the ETH; default `600` |
+| `CONFIRMATIONS` | optional | Blocks to wait per transaction; default `1` |
+| `ETHERSCAN_API_KEY` | optional | Only for source verification |
+
+Every RPC call is checked against the expected chain id before a transaction is sent, so a mis-pointed RPC cannot deploy to the wrong network. The `.env` file is git-ignored.
+
+### MetaMask
+
+- Import both test accounts into MetaMask.
+- The UI can add the two testnets with its **Switch to Sepolia** / **Switch to Arbitrum** buttons if MetaMask does not have them yet.
+- The page signs with an explicit account address, so both accounts must be **connected/authorised** once. On the first **Connect**, tick both accounts in the MetaMask popup. After that, the **Act as Alice / Bob** buttons switch the signing account without changing MetaMask's own account menu.
+- Use **one browser** for both roles: the preimage and swap ids are kept in that browser's `localStorage`.
+
+---
+
+## 3. Deployment
+
+### Deploy both escrows
+
+```bash
+# one command for both chains
+npm run deploy
+
+# or separately
+npm run deploy:sepolia
+npm run deploy:arbitrum
+```
+
+Each deployment script:
+
+1. reads the RPC URL and checks the chain id;
+2. checks the deployer's gas balance;
+3. deploys `ERC20HTLC` or `ETHHTLC`;
+4. waits for confirmations and checks `receipt.status`;
+5. checks that code exists at the new address;
+6. writes the address to `.env`.
+
+Useful options: `--account bob` (default `alice`), `--confirmations 2`, and `--no-save-env` (print the address instead of writing `.env`).
+
+### Verify the configuration
+
+After deployment:
+
+```bash
+npm run check
+```
+
+This checks both RPC endpoints, both chain ids, the HTLC and MST code, the participant addresses and balances, the amount/timelock settings, and that `SWAP_PREIMAGE` still hashes to `SWAP_HASHLOCK`.
+
+### Verify the source on the explorers (optional)
+
+Both contracts have no constructor arguments:
+
+```bash
+npx hardhat verify --network sepolia <SEPOLIA_ERC20_HTLC_ADDRESS>
+npx hardhat verify --network arbitrumSepolia <ARBITRUM_ETH_HTLC_ADDRESS>
+```
+
+### Current live demo addresses
+
+These are the addresses used for the recorded demo. Re-running the deployment scripts updates `.env` with new addresses.
+
+| Contract | Network | Address | Explorer |
+| --- | --- | --- | --- |
+| MST token (Lab 3) | Ethereum Sepolia | `0xc32dBCf588DF1AeE3E95139a91672A42e456E79E8` | <https://sepolia.etherscan.io/address/0xc32dBCf588DF1AeE3E95139a91672A42e456E79E8> |
+| `ERC20HTLC` | Ethereum Sepolia | `0x32b4B2d72EeDf08003bEf203B1C07f6bd48446d2` | <https://sepolia.etherscan.io/address/0x32b4B2d72EeDf08003bEf203B1C07f6bd48446d2> |
+| `ETHHTLC` | Arbitrum Sepolia | `0xbf6667fF210417752A7364FF56B8E2B8C3D1c723` | <https://sepolia.arbiscan.io/address/0xbf6667fF210417752A7364FF56B8E2B8C3D1c723> |
+
+---
+
+## 4. Frontend launch
+
+```bash
+npm run ui
+```
+
+Open <http://127.0.0.1:8080>. The page is plain HTML/CSS/JavaScript with no build step. It reads both chains through the local server's read-only RPC proxy, so the browser never receives the RPC API key and can display Sepolia and Arbitrum at the same time.
+
+To use another port:
+
+```bash
+# macOS / Linux
+WEB_PORT=8081 npm run ui
+
+# Windows PowerShell
+$env:WEB_PORT=8081; npm run ui
+```
+
+The server reads `.env` at startup. **Restart `npm run ui` after changing `.env` or redeploying.** The page itself does not need a rebuild; refresh the browser after `.env` changes.
+
+### Page sections
+
+1. **Secret and amounts** — preimage/hashlock, swap ids, amounts, timelock and margin. **Generate new secret** creates a fresh swap.
+2. **Next action** — what the selected actor should do next.
+3. **Alice and Bob** — actor cards; **Act as** switches the signing account; the **Show every action (demo)** toggle reveals all actions.
+4. **Locks** — state, amount, deadline, 7-field verification result, contract link.
+5. **Chains** — block, base fee, escrow holdings, read/retry status, and the **Refund held MST** recovery button.
+6. **Activity** — transaction hashes, explorer links and decoded contract errors.
+
+A normal swap uses the acting account's buttons only: Alice sees **Approve MST**, **Lock MST**, **Claim ETH** and **Refund MST** when valid; Bob sees **Verify Alice's lock**, **Lock ETH**, **Claim MST** and **Refund ETH** when valid. The counterparty's buttons appear after **Act as**.
+
+---
+
+## 5. Reproducible live demonstration
+
+### 6.1 Before the demo
+
+- `.env` is filled in and both escrows are deployed; `npm run check` passes.
+- Both MetaMask accounts are imported and funded; both are authorised once (Connect → tick both).
+- One browser is used for both roles.
+- Open <http://127.0.0.1:8080> and press **Connect**; the header should show an acting account and a network.
+- Press **Reset** on the page before starting a new scenario, then set the amounts and timings below and press **Generate new secret**.
+
+> The examples use small values (1 MST / 0.001 ETH) so the demo is cheap. The default timelock is 3600 s; the success demo uses 300 s so it fits a short presentation. The refund demo uses 120 s.
+
+### 6.2 Successful swap — UI
+
+Set **MST 1**, **ETH 0.001**, **timelock 300**, **margin 120**, then **Generate new secret**. This gives the MST a deadline of lock time + 420 s and the ETH a deadline of lock time + 300 s.
+
+| # | Actor / network | Action | Expected result |
+| --- | --- | --- | --- |
+| 1 | Alice · Sepolia | **Approve MST** | Approval confirmed; the escrow can pull 1 MST |
+| 2 | Alice · Sepolia | **Lock MST** | MST badge `Active`; 7/7 fields verified; countdown starts at about 7 min |
+| 3 | Bob · switch to Arbitrum | **Act as Bob**, **Switch to Arbitrum**, **Verify Alice's lock** | Fingerprints match; the page shows “Alice's lock is valid” |
+| 4 | Bob · Arbitrum | **Lock ETH** | ETH badge `Active`; deadline is exactly `T_mst − 120 s` |
+| 5 | Alice · Arbitrum | **Act as Alice** (stays on Arbitrum), **Claim ETH** | ETH `Claimed`; the preimage becomes public in the `Claimed` event |
+| 6 | Bob · Sepolia | **Act as Bob**, **Switch to Sepolia**, **Claim MST** | MST `Claimed`; Bob receives 1 MST |
+| 7 | — | Check **Locks** and **Chains** | Both legs `Claimed`; escrow MST 0; escrow ETH 0 |
+
+Expected final balances: Alice has the 0.001 ETH (minus gas), Bob has the 1 MST, and neither escrow holds anything. Open one transaction from each chain in the activity log to show the two explorers.
+
+### 6.3 Successful Swap
+
+The one-command version performs the whole sequence (approve if needed, lock MST, verify, lock ETH, claim ETH, claim MST) and writes the four swap values to `.env`:
+
+```bash
+npm run check
+npm run swap -- --mst-amount 1 --eth-amount 0.001 --timelock 300 --margin 120
+npm run status
+```
+
+`swap` prints every transaction hash, block number and explorer link. `status` should show both legs `Claimed`.
+
+For a step-by-step CLI demonstration, stop after the locks and claim the two legs separately:
+
+```bash
+npm run swap -- --mst-amount 1 --eth-amount 0.001 --timelock 300 --margin 120 --stop-after-lock
+npm run status
+npm run claim -- --chain arbitrum    # Alice claims the ETH; the preimage becomes public
+npm run claim -- --chain sepolia     # Bob claims the MST with the same preimage
+npm run status
+```
+
+### 6.4 Refund scenario — UI
+
+Set **MST 1**, **ETH 0.001**, **timelock 120**, **margin 60**, then **Generate new secret**. The ETH expires at lock time + 120 s and the MST at lock time + 180 s.
+
+> Work quickly: Bob must lock the ETH before its 120 s deadline. If it expires before he locks, press **Reset** and repeat with timelock 180 and margin 90.
+
+| # | Actor / network | Action | Expected result |
+| --- | --- | --- | --- |
+| 1 | Alice · Sepolia | **Approve MST**, then **Lock MST** | MST `Active`; countdown starts at about 3 min |
+| 2 | Bob · Arbitrum | **Act as Bob**, **Switch to Arbitrum**, **Verify Alice's lock**, then **Lock ETH** | ETH `Active`; countdown starts at about 2 min |
+| 3 | — | **Do not claim** | Both locks stay `Active` |
+| 4 | — | Before expiry | No **Refund** button is offered. Optionally run `npm run refund`: it refuses with “still claimable …, refund unlocks at …” |
+| 5 | — | Wait until both countdowns read “expired … ago” | At least 3 minutes after the MST lock |
+| 6 | Bob · Arbitrum | **Refund ETH** | ETH `Refunded`; Bob's 0.001 ETH returns |
+| 7 | Alice · Sepolia | **Act as Alice**, **Switch to Sepolia**, **Refund MST** | MST `Refunded`; Alice's 1 MST returns |
+| 8 | — | Check **Locks** and **Chains** | Both legs `Refunded`; escrow ETH 0; escrow MST 0 |
+
+The two legs are independent: if only one is expired, refund that one and leave the other for later. A refund is only accepted from the original sender and only at or after that leg's deadline.
+
+### 6.5 Refund Scenario
+
+```bash
+npm run swap -- --mst-amount 1 --eth-amount 0.001 --timelock 120 --margin 60 --stop-after-lock
+npm run status
+
+# Before expiry: refused, no transaction is sent
+npm run refund
+
+# Wait until both deadlines pass, then:
+npm run claim -- --chain arbitrum    # refused: expired, only refund is valid now
+npm run refund                       # refunds both legs, each signed by its sender
+npm run status                       # both legs Refunded
+```
+
+`npm run refund -- --wait --wait-timeout 600` will poll until the legs are refundable instead of failing immediately. Each leg is refunded by its original sender: MST by Alice, ETH by Bob.
+
+### 6.6 Optional negative checks
+
+Tick **Show every action (demo)** on the page to reveal all buttons, then:
+
+- after a successful claim, click the same **Claim** again → the contract reverts with `SwapNotActive` and no tokens move;
+- after expiry, click **Claim** → `SwapExpired`;
+- before expiry, click **Refund** → `SwapNotExpired`.
+
+These attempts are sent to the contract, so the reverted transaction costs gas; the CLI, by contrast, pre-checks and refuses before signing. The detail is in the activity log.
+
+### 6.7 Optional: recovering a forgotten lock
+
+If a demo was abandoned and the swap ids were lost, the extra recovery tool finds the escrow's `Locked` events and refunds the expired locks:
+
+```bash
+npm run recover                    # report only
+npm run recover -- --execute       # refund the expired locks
+npm run recover -- --chain sepolia --execute
+```
+
+The page's **Refund held MST** button does the same for expired MST locks created by Alice. This is an operational extra, not part of the required A/B/C flow.
+
+---
+
+## 6. How it works
+
+Each escrow is a small state machine:
+
+```text
+None --lock()--> Active --claim()--> Claimed
+                    |
+                    +---refund()--> Refunded
+```
+
+`claim` is valid only by the recipient, only before the deadline, and only with the exact preimage; `refund` is valid only by the original sender, only at/after the deadline. A swap leaves `Active` exactly once, so claim and refund cannot both succeed.
+
+The deadlines are ordered:
+
+```text
+T_mst = MST lock time + TIMELOCK_SECONDS + TIMELOCK_MARGIN_SECONDS
+T_eth = T_mst - TIMELOCK_MARGIN_SECONDS
+```
+
+The MST therefore always expires exactly the margin after the ETH, so Bob has time to claim the MST after Alice claims the ETH and reveals the secret. The two contracts never communicate; the shared secret is the only link, and the scripts carry it off-chain.
+
+The contracts are in `contracts/HTLCBase.sol` (shared state machine), `contracts/ERC20HTLC.sol` (MST) and `contracts/ETHHTLC.sol` (ETH). The coordinator is in `scripts/lib/protocol.js`; the UI is in `web/`. The full design is in [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md).
+
+---
+
+## 7. Command reference
+
+| Command | What it does |
+| --- | --- |
+| `npm run compile` | Compile the Solidity contracts |
+| `npm run params` | Print a fresh preimage, hashlock and two swap ids without deploying |
+| `npm run check` | Check RPC, chain ids, addresses, balances and the stored hashlock |
+| `npm run deploy` | Deploy both escrows |
+| `npm run deploy:sepolia` | Deploy `ERC20HTLC` |
+| `npm run deploy:arbitrum` | Deploy `ETHHTLC` |
+| `npm run swap` | Run the full swap (`--stop-after-lock` to stop after the locks) |
+| `npm run status` | Read both legs independently (`--json`, `--no-balances`) |
+| `npm run claim` | Claim a leg (`--chain`, `--preimage`, `--erc20-swap-id`, `--eth-swap-id`) |
+| `npm run refund` | Refund expired legs (`--chain`, `--wait`, `--wait-timeout`) |
+| `npm run recover` | Scan `Locked` events and refund expired leftovers (`--execute`) |
+| `npm run ui` | Serve the browser UI at `http://127.0.0.1:8080` |
+
+---
+
+## 8. Project layout
 
 ```text
 contracts/
-  HTLCBase.sol              shared lock / claim / refund state machine
-  ERC20HTLC.sol             MST escrow (ERC20 path), Ethereum Sepolia
-  ETHHTLC.sol               native ETH escrow, Arbitrum Sepolia
-  mocks/                    local test helpers (TestMST, re-entrant/rejecting recipients)
+  HTLCBase.sol          shared state machine, validation, events, errors, views
+  ERC20HTLC.sol         MST escrow on Sepolia
+  ETHHTLC.sol           native-ETH escrow on Arbitrum Sepolia
 scripts/
-  lib/config.js             chains, roles, timings, address/URL masking
-  lib/chain.js              one handle per chain: provider, contracts, signers
-  lib/artifacts.js          reads ABIs from artifacts/
-  lib/swapState.js          swap decoding and state labels
-  lib/tx.js                 submit + wait for confirmations, parse events
-  lib/protocol.js           lock / verify / claim / refund / observe (chain-agnostic)
-  lib/deploy.js             deploy one escrow and record its address
-  lib/envFile.js            in-place .env updates that keep every other line
-  lib/ui.js                 ASCII console output
-  deployERC20HTLC.js        B1: deploy ERC20HTLC on Sepolia
-  deployETHHTLC.js          B1: deploy ETHHTLC on Arbitrum Sepolia
-  checkConfig.js            B1: verify RPC, chain ids, addresses, balances, hashlock
-  swap.js                   B2: the full reproducible swap
-  status.js                 B3: independent state of both legs
-  claim.js                  claim, only while a claim is the valid action
-  refund.js                 B4: refund expired locks (optionally waiting for expiry)
-  generateSwapParams.js     prints .env values for a swap without deploying
-test/
-  ERC20HTLC.js              A1 / A3 / A4 / A5
-  ETHHTLC.js                A2 / A3 / A4 / A5
-  CrossChainProtocol.js     B2 / B3 / B4 coordinator logic
-  helpers.js                fixtures and constants
-hardhat.config.js           Solidity 0.8.20, Sepolia + Arbitrum Sepolia
+  lib/config.js         chains, roles, defaults, aliases
+  lib/chain.js          provider, chain-id guard, signers, NonceManager
+  lib/tx.js             send, wait for confirmations, parse events
+  lib/protocol.js       executeSwap, verifyLock, observe, claimSide, refundSide
+  lib/deploy.js         deploy one escrow and write .env
+  lib/envFile.js        safe .env updates
+  lib/recover.js        extra leftover-lock scanner
+  swap.js, status.js, claim.js, refund.js, recover.js, deploy*.js, checkConfig.js
+  serveWeb.js           local UI server and read-only RPC proxy
+web/
+  index.html, app.js, style.css, htlc-core.js
 ```
 
-## Design: two self-contained escrows (Task A)
+---
 
-`HTLCBase` holds everything protocol-related: the swap record, the state
-machine, the preimage check, access control, events and errors. The concrete
-contracts only decide how the asset enters and leaves the escrow. Both deployed
-contracts are independent; `HTLCBase` itself is never deployed.
+## 9. Troubleshooting
 
-```text
-                     claim()            claim() / refund()
- None ──lock()──► Active ──────► Claimed ─────────────────► (terminal)
-                    │
-                    │ refund()
-                    └──────────► Refunded ─────────────────► (terminal)
-```
+**`npx` is blocked by PowerShell.** Use `npx.cmd`, for example `npx.cmd hardhat compile`.
 
-* A swap leaves `Active` exactly once, so a claim and a refund can never both
-  succeed (`SwapNotActive`).
-* `claim` is valid only while `block.timestamp < timelock`; `refund` only when
-  `block.timestamp >= timelock`. At the timelock instant claim reverts and
-  refund succeeds — the two windows touch but never overlap.
-* `swapId` is caller-supplied and unique inside one contract
-  (`SwapAlreadyExists`). Task B generates it off-chain, so both chains can name
-  the same swap without either contract reading the other.
+**Wrong account or network.** The page shows only the acting account's valid actions. Use **Act as Alice / Bob** and the header network buttons. If an action is disabled, its tooltip and the **Next action** line say what is needed.
 
-API:
+**MetaMask does not switch accounts when I press “Act as”.** The page signs with an explicit address, so the selected actor is used even if MetaMask's menu still shows the other account. If the account is not authorised, MetaMask asks once; tick that account too.
 
-```solidity
-// ERC20HTLC (Sepolia)
-function lock(bytes32 swapId, address token, address recipient, uint256 amount,
-              bytes32 hashlock, uint256 timelock) external returns (bytes32);
-// ETHHTLC (Arbitrum Sepolia)
-function lock(bytes32 swapId, address recipient, bytes32 hashlock, uint256 timelock)
-    external payable returns (bytes32);
-// both
-function claim(bytes32 swapId, bytes32 preimage) external;   // recipient, before expiry
-function refund(bytes32 swapId) external;                    // sender, at/after expiry
-function getSwap(bytes32 swapId) external view returns (Swap memory);
-function isClaimable(bytes32 swapId) external view returns (bool);
-function isRefundable(bytes32 swapId) external view returns (bool);
+**“max fee per gas less than block base fee”.** The page computes EIP-1559 fees from the target chain and retries once with doubled fees. If it persists, MetaMask is using a manual gas setting; set it to Market/site suggested.
 
-event Locked(bytes32 indexed swapId, address indexed sender, address indexed recipient,
-             address token, uint256 amount, bytes32 hashlock, uint256 timelock);
-event Claimed(bytes32 indexed swapId, bytes32 preimage);
-event Refunded(bytes32 indexed swapId);
-```
+**“Cannot read …” / “retrying” on the Chains card.** The RPC provider is busy or rate-limiting (often HTTP 429). The page keeps the last good snapshot and retries with backoff. Wait, press **Refresh state**, or use another RPC URL in `.env`. The CLI can use `npm run recover -- --chunk 2000 --from-block ...`.
 
-Safety (A5): validated id/recipient/token/amount/hashlock/timelock; duplicate
-rejection; checks-effects-interactions before every transfer; `nonReentrant` on
-all entry points; `SafeERC20`; ETH paid by `call` with `EthTransferFailed` (a
-failed payout leaves the swap refundable); no `receive()`, so stray ETH reverts.
+**“nonce has already been used”.** Wait for the previous transaction to settle and retry; the scripts use a `NonceManager`, but an interrupted run can still leave a gap.
 
-## Task B: how the swap is coordinated
+**A contract error.** The activity log shows the custom error: `SwapExpired` (claim after the deadline), `SwapNotExpired` (refund before it), `SwapNotActive` (already claimed/refunded), `NotSender` / `NotRecipient`, `InvalidPreimage`, `EthTransferFailed`. The CLI also prints these and refuses before sending when it can.
 
-The two chains never talk to each other. The coordinator reads each chain's
-public state and carries the preimage from one chain to the other:
+**Lost swap ids or preimage.** The ids can be recovered from `Locked` events with `npm run recover`; a published preimage is in the `Claimed` event. The page's **Refund held MST** is the UI shortcut for Alice's expired MST locks.
 
-```text
-off-chain: s = random 32 bytes        H = keccak256(abi.encodePacked(s))      swapIds = random
+**Port 8080 is in use.** Run `WEB_PORT=8081 npm run ui` (`$env:WEB_PORT=8081; npm run ui` in PowerShell).
 
-Ethereum Sepolia (ERC20HTLC)                     Arbitrum Sepolia (ETHHTLC)
-────────────────────────────                     ────────────────────────────────
-1. alice approves MST
-2. alice locks 100 MST for bob, deadline T_mst
-                                                  3. coordinator verifies lock #2,
-                                                     bob locks ETH for alice,
-                                                     deadline T_eth
-                                                  4. alice claims ETH before T_eth
-                                                     -> Claimed event publishes s
-5. coordinator reads s from the ETH claim,
-   bob claims MST before T_mst
-```
+**The page has no data after changing `.env`.** Restart `npm run ui`; the server reads `.env` at startup.
 
-Roles are fixed in `scripts/lib/config.js`: **alice** sends MST and receives
-ETH; **bob** sends ETH and receives MST — the same roles as Lab 4.
+---
 
-### Timelock ordering
+## 10. Limitations and further reading
 
-The MST leg is created first, so it must stay claimable longer than the ETH leg:
+The main limitation is the off-chain trust model: the two chains are linked only by the secret, so the coordinator or user must act in time. If Alice claims the ETH and Bob misses the MST deadline, Alice can end up with both assets. The contracts are testnet-only and unaudited; fee-on-transfer tokens, partial fills and production key management are out of scope.
 
-```text
-T_mst = MST chain time + TIMELOCK_SECONDS + TIMELOCK_MARGIN_SECONDS
-T_eth = ETH chain time + TIMELOCK_SECONDS
-```
 
-Each deadline is computed from its own chain's clock, because the two chains are
-independent. The margin guarantees that after alice reveals `s` by claiming ETH,
-bob still has time to use `s` on Sepolia. If bob never locks, alice refunds after
-`T_mst`; if alice never claims, bob refunds after `T_eth`.
-
-### Mapping to the marking scheme
-
-| Item | Where | What it does |
-| --- | --- | --- |
-| B1 deployment and configuration | `deployERC20HTLC.js`, `deployETHHTLC.js`, `checkConfig.js`, `lib/chain.js` | deploys the right contract on the right chain, enforces the chain id, records addresses in `.env`, never prints keys, masks RPC URLs |
-| B2 successful swap | `swap.js`, `lib/protocol.js` (`executeSwap`) | generates secret/hashlock, approves + locks MST, verifies the stored lock (7 fields), locks ETH, verifies it, claims ETH, reads the preimage from the claim event, claims MST, waits for confirmations, reports every hash + explorer link |
-| B3 cross-chain state observation | `status.js`, `lib/protocol.js` (`observe`, `validActions`), `lib/swapState.js` | one independent read per chain: block number/timestamp, state, claimable/expired/refundable window, valid actions, balances, plus an explicitly off-chain consistency check |
-| B4 timeout recovery | `refund.js`, `lib/protocol.js` (`refundSide`) | reads the swap first, requires expiry and the original sender, refuses with the reason otherwise; `--wait` polls until expiry |
-
-Every transaction goes through `lib/tx.js`, which waits for
-`CONFIRMATIONS` blocks and returns hash, block number, gas and explorer URL.
-Refusals are typed (`ProtocolRefusal`, `code = "INVALID_ACTION"`) so the CLIs can
-report "this action is not valid now" instead of failing.
-
-## Running it
-
-Prerequisites: Node.js 20+ and npm. Task B additionally needs RPC endpoints and
-funded disposable testnet accounts, which `5521Project/.env` already documents.
-
-```bash
-cd 5521Project
-npm install
-npx hardhat compile
-npx hardhat test
-```
-
-On Windows, if PowerShell blocks `npx.ps1`, use `npx.cmd` instead of `npx`.
-The suite is offline: it deploys local tokens/escrows on the in-process Hardhat
-network. A clean run ends with `78 passing`.
-
-## Deploying and operating on the testnets
-
-### 1. Deploy (B1)
-
-```bash
-npm run deploy:sepolia     # ERC20HTLC on Ethereum Sepolia
-npm run deploy:arbitrum    # ETHHTLC on Arbitrum Sepolia
-# or both: npm run deploy
-```
-
-Each script prints the address, tx hash, block and explorer link, and writes
-`SEPOLIA_ERC20_HTLC_ADDRESS` / `ARBITRUM_ETH_HTLC_ADDRESS` into `.env`
-(`--no-save-env` disables that). The deployer defaults to alice; use
-`--account bob` if only bob is funded on a chain. The RPC's chain id is checked
-against the expected one (11155111 / 421614) before anything is sent.
-
-### 2. Check the configuration (B1)
-
-```bash
-npm run check              # human output, exit code 1 on any problem
-npm run check -- --json
-```
-
-Verifies both RPCs, chain ids, deployed code at every address, the Lab 3
-`MST_ADDRESS`, the two accounts (key/address agreement, ETH and MST balances),
-the timelock settings and that `SWAP_PREIMAGE` hashes to `SWAP_HASHLOCK`. Run it
-right before a demo.
-
-### 3. Run the swap (B2)
-
-```bash
-npm run swap
-npm run swap -- --mst-amount 100 --eth-amount 0.001 --timelock 600
-```
-
-The command generates a fresh preimage, performs the five transactions
-(approve, lock MST, lock ETH, claim ETH, claim MST), verifies both locks by
-reading them back, waits for confirmations and prints a report with every hash,
-block and explorer link for both networks. It writes the preimage, hashlock and
-both swap ids to `.env` (`--no-save-env` disables that). Use `--preimage` to reuse
-a known secret instead of generating one.
-
-Because the deadlock-free ordering matters, the MST deadline gets
-`TIMELOCK_MARGIN_SECONDS` extra time over the ETH deadline.
-
-### 4. Observe both chains (B3)
-
-```bash
-npm run status
-npm run status -- --json
-npm run status -- --chain sepolia --erc20-swap-id 0x...
-```
-
-Each section is a separate RPC read of that chain's own contract: block number
-and timestamp, raw state, claimable/expired/refundable window, amount, sender,
-recipient, timelock, and the actions that are valid right now. The final section
-compares the two readings (same hashlock, mirrored roles) and says explicitly
-that the comparison happens off-chain.
-
-### 5. Claims and timeout recovery (B4)
-
-```bash
-npm run claim                  # only while claimable; refuses otherwise with the reason
-npm run claim -- --chain arbitrum
-npm run refund                 # only after expiry; refuses before it
-npm run refund -- --wait       # poll until the timelock expires, then refund
-```
-
-To demonstrate the failure path, create locks without claiming:
-
-```bash
-npm run swap -- --timelock 120 --margin 60 --stop-after-lock
-npm run status                 # Active, claimable, "expires in ..."
-npm run refund                 # refuses: still claimable, refund unlocks at ...
-npm run claim                  # after expiry this refuses too: "only refund is valid now"
-npm run refund                 # refunds both legs, each signed by its original sender
-```
-
-`refund.js` chooses the signer from the swap's `sender` field, so the MST leg is
-refunded by alice and the ETH leg by bob — the only addresses the contracts
-accept.
-
-## Filling in `.env`
-
-`.env` is shared by Tasks A–C and is git-ignored. The Task A tests do not read
-it; only the network entries in `hardhat.config.js` and the Task B scripts do.
-
-| Variable | Used by | Where the value comes from |
-| --- | --- | --- |
-| `SEPOLIA_RPC_URL`, `ARBITRUM_SEPOLIA_RPC_URL` | all Task B scripts | your Infura/Alchemy endpoint (already set) |
-| `ALICE_PRIVATE_KEY`, `BOB_PRIVATE_KEY` | signing | disposable testnet keys (already set; never commit) |
-| `ALICE_ADDRESS`, `BOB_ADDRESS` | roles, explorer labels | must equal the addresses derived from those keys (checked) |
-| `MST_ADDRESS` | MST lock | Lab 3 `MySimpleToken` on Sepolia (already set) |
-| `SEPOLIA_ERC20_HTLC_ADDRESS` | MST leg | written by `npm run deploy:sepolia` |
-| `ARBITRUM_ETH_HTLC_ADDRESS` | ETH leg | written by `npm run deploy:arbitrum` |
-| `SWAP_PREIMAGE`, `SWAP_HASHLOCK` | both legs | written by `npm run swap` (or `npm run params`) |
-| `ERC20_SWAP_ID`, `ETH_SWAP_ID` | both legs | written by `npm run swap` |
-| `ERC20_AMOUNT`, `ETH_AMOUNT` | demo amounts | chosen by the group (100 MST / 0.001 ETH) |
-| `TIMELOCK_SECONDS` | both deadlines | chosen by the group (default 3600) |
-| `TIMELOCK_MARGIN_SECONDS` | extra time on the MST leg | default 600; keeps the first leg alive longer |
-| `CONFIRMATIONS` | every transaction | default 1; raise it for a slower but safer demo |
-| `ETHERSCAN_API_KEY` | optional verification | may stay empty |
-
-Swap parameters can also be produced without deploying:
-
-```bash
-npm run params             # prints SWAP_PREIMAGE / SWAP_HASHLOCK / both swap ids
-```
-
-## Test coverage
-
-`npx hardhat test` → **78 passing**.
-
-| Area | Tests |
-| --- | --- |
-| A1 MST lock | escrow + record, event, duplicate id, zero id/recipient/token/amount/hashlock, past timelock, allowance, empty balance |
-| A2 ETH lock | `msg.value` recorded, `token == 0`, event, zero-value lock, duplicate/invalid, plain ETH rejected |
-| A3 claim | payment, preimage event, `timelock - 1` boundary, wrong role/secret/id, at/after expiry, double claim, claim after refund, re-entrancy blocked, failed payout leaves the swap refundable |
-| A4 refund | exact timelock boundary, after expiry, early refund, non-sender, double refund, refund after claim |
-| A5 views | `getSwap`, `isClaimable`/`isRefundable` across states |
-| B2 | full swap orchestration, transaction hashes/confirmations, parameter verification, asset movement, tampered-lock rejection |
-| B3 | per-chain state labels, valid actions, unknown swap, off-chain comparison |
-| B4 | stop-after-lock, claim refused after expiry, refund refused before expiry, refund refused after claim, both legs refunded and balances restored, duplicate claim refused |
-| Utility | `.env` writer preserves comments and unrelated keys |
-
-The Task B tests run two escrows on the local Hardhat network and drive the same
-`lib/protocol.js` functions the CLIs use. The CLIs themselves were exercised
-end-to-end against two local nodes reporting chain ids 11155111 and 421614, so
-the deploy → swap → status → refund paths run unchanged offline.
-
-## Notes and limitations
-
-* The contracts have no bridge, oracle, relayer or cross-chain messaging. Both
-  legs are independent escrows; coordination is off-chain.
-* Deadlines are absolute Unix timestamps computed per chain; the MST leg gets the
-  margin so the party that reveals the preimage can still claim on Sepolia.
-* `ERC20HTLC` records the token per swap rather than at deploy time, so the Lab 3
-  MST address is configuration, not a constructor argument.
-* Gas is not sponsored: alice needs Sepolia ETH (approve/lock/claim) and Arbitrum
-  ETH (claim), bob needs Sepolia ETH (claim) and Arbitrum ETH (lock).
-* A swap that is never claimed is recovered by its sender through `refund`; the
-  contracts cannot push funds back on their own.
-
-## Next: Task C
-
-The UI can call the same functions the scripts use (`lock`, `getSwap`,
-`isClaimable`, `isRefundable`, `claim`, `refund`) through a wallet, and read
-`.env`-style configuration from a build-time config file. The coordinator logic
-in `scripts/lib/protocol.js` — parameter verification, preimage extraction from
-the `Claimed` event and the valid-action checks — maps one-to-one onto the
-guided UI flow.

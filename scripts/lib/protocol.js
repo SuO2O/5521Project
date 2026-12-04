@@ -1,12 +1,7 @@
-// The cross-chain HTLC protocol, independent of any CLI or console formatting.
-//
-// The two chains are only ever touched through their own chain handles
-// (scripts/lib/chain.js). Nothing here makes a contract call to the other chain:
-// coordination happens by reading public state and by passing the same preimage
-// between two independent escrows.
-const { randomBytes } = require("node:crypto");
+﻿// The cross-chain HTLC protocol
 const { ethers } = require("ethers");
 
+const core = require("../../web/htlc-core").create(ethers);
 const { ROLES, shortHex } = require("./config");
 const { classify, decodeSwap, equalBytes32, isSameAddress } = require("./swapState");
 const { findEvent, sendTransaction } = require("./tx");
@@ -14,11 +9,9 @@ const { formatDuration, formatTimestamp } = require("./ui");
 
 const MIN_GAS_WEI = ethers.parseEther("0.0002");
 
-/**
- * Raised when the requested action is not valid for the current on-chain state
- * (wrong role, already completed, not yet expired, ...). The CLIs report these
- * as "nothing to do" instead of as failures.
- */
+const { hashlockFor, isValidBytes32, randomBytes32 } = core;
+
+
 class ProtocolRefusal extends Error {
   constructor(message) {
     super(message);
@@ -31,22 +24,6 @@ function refuse(message) {
   throw new ProtocolRefusal(message);
 }
 
-function randomBytes32() {
-  return `0x${randomBytes(32).toString("hex")}`;
-}
-
-function isValidBytes32(value) {
-  return /^0x[0-9a-fA-F]{64}$/.test(String(value));
-}
-
-/** The contracts check keccak256(abi.encodePacked(preimage)), i.e. 32 raw bytes. */
-function hashlockFor(preimage) {
-  if (!isValidBytes32(preimage)) {
-    throw new Error(`The preimage must be 32 bytes of hex (0x + 64 characters), got "${preimage}".`);
-  }
-  return ethers.keccak256(ethers.solidityPacked(["bytes32"], [preimage]));
-}
-
 function newSwapId() {
   return randomBytes32();
 }
@@ -57,10 +34,7 @@ async function readSwap(chain, swapId) {
   return decodeSwap(raw);
 }
 
-/**
- * One independent observation of one swap on one chain.
- * Everything is derived from that chain's own block timestamp.
- */
+
 async function observe(chain, swapId, { includeBalances = false } = {}) {
   const { number, timestamp } = await chain.latestBlock();
   const swap = await readSwap(chain, swapId);
@@ -80,7 +54,6 @@ async function observe(chain, swapId, { includeBalances = false } = {}) {
   return observation;
 }
 
-/** ETH balances for both accounts, plus MST balances on the ERC20 chain. */
 async function readBalances(chain) {
   const roles = [ROLES.mstSender, ROLES.mstRecipient];
   const balances = { decimals: null, accounts: {} };
@@ -110,11 +83,6 @@ async function formatMst(chain, value) {
   return `${ethers.formatUnits(value, await chain.mstDecimals())} MST`;
 }
 
-/**
- * Reads a lock back and compares it with what was just sent. This is the
- * "verify its parameters" step: a mismatch aborts the protocol before the
- * counterparty commits any asset.
- */
 async function verifyLock(chain, swapId, expected) {
   const swap = await readSwap(chain, swapId);
   const checks = [];
@@ -135,7 +103,6 @@ async function verifyLock(chain, swapId, expected) {
   return { swap, checks };
 }
 
-/** Approves the escrow for the MST amount when the current allowance is short. */
 async function ensureMstApproval({ chain, role, amount, confirmations }) {
   const mst = await chain.requireMst();
   const owner = chain.addressOf(role);
@@ -148,7 +115,7 @@ async function ensureMstApproval({ chain, role, amount, confirmations }) {
   return { summary, allowanceBefore: allowance };
 }
 
-/** Checks balances and gas before the first transaction is sent. */
+
 async function preflight({ mstChain, ethChain, mstAmount, ethAmount }) {
   const mst = await mstChain.requireMst();
   const aliceMst = mstChain.addressOf(ROLES.mstSender);
@@ -262,13 +229,21 @@ async function executeSwap({
   const mstAmount = ethers.parseUnits(String(mstAmountHuman), await mstChain.mstDecimals());
   const ethAmount = ethers.parseEther(String(ethAmountHuman));
 
-  // Deadlines are computed on the chain that must enforce them.
+
   const mstNow = (await mstChain.latestBlock()).timestamp;
   const ethNow = (await ethChain.latestBlock()).timestamp;
   const mstTimelock = mstNow + timelockSeconds + marginSeconds;
-  const ethTimelock = ethNow + timelockSeconds;
-  if (mstTimelock <= mstNow + 60 || ethTimelock <= ethNow + 60) {
+  
+  const ethTimelock = mstTimelock - marginSeconds;
+  if (mstTimelock <= mstNow + 60) {
     throw new Error("The timelock must leave at least a minute before expiry.");
+  }
+  if (ethTimelock <= ethNow + 60) {
+    throw new Error(
+      `Too late to lock the ETH leg safely: the MST expires at ${formatTimestamp(mstTimelock)}, ` +
+        `which leaves less than a minute for the ETH leg after the ${marginSeconds}s margin. ` +
+        `Start a new swap with a longer timelock.`
+    );
   }
 
   const mstSwapId = newSwapId();
@@ -398,10 +373,6 @@ async function executeSwap({
   return result;
 }
 
-/**
- * Claims one leg after checking that a claim is still the valid action.
- * Refuses when the swap is missing, already completed, or expired.
- */
 async function claimSide({ chain, swapId, preimage, confirmations = 1 }) {
   const swap = await readSwap(chain, swapId);
   const { timestamp } = await chain.latestBlock();
@@ -442,10 +413,6 @@ async function claimSide({ chain, swapId, preimage, confirmations = 1 }) {
   };
 }
 
-/**
- * Refunds one leg after checking that the timelock has expired and that the
- * configured signer is the original sender. Refuses otherwise.
- */
 async function refundSide({ chain, swapId, confirmations = 1 }) {
   const swap = await readSwap(chain, swapId);
   const { timestamp } = await chain.latestBlock();
@@ -473,7 +440,6 @@ async function refundSide({ chain, swapId, confirmations = 1 }) {
   return { summary, role, swapBefore: swap, labelsBefore: labels };
 }
 
-/** Actions that are valid right now on one chain, for a given observation. */
 function validActions(chain, observation) {
   const { swap, labels } = observation;
   if (!labels.exists) {
@@ -505,11 +471,6 @@ function validActions(chain, observation) {
   return actions;
 }
 
-/**
- * Off-chain comparison of two independent observations. This is the only place
- * the two legs are related, and it is plain data comparison — the contracts
- * still never talk to each other.
- */
 function compareObservations(mstObservation, ethObservation) {
   const mst = mstObservation.swap;
   const eth = ethObservation.swap;
@@ -544,3 +505,4 @@ module.exports = {
   validActions,
   verifyLock,
 };
+

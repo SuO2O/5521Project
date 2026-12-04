@@ -1,7 +1,3 @@
-// Small, dependency-free .env writer used after deployments and after a swap.
-//
-// It only rewrites the keys it is given and leaves every other line (including
-// comments and the trailing newline) untouched, so .env stays the user's file.
 const fs = require("node:fs");
 const path = require("node:path");
 

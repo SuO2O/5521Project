@@ -1,8 +1,3 @@
-// One object per chain: provider, contracts, accounts and explorer links.
-//
-// The scripts never rely on Hardhat's single active network, because Task B has
-// to talk to two independent chains in one process. Every function here takes a
-// chain handle, so the same code runs on public testnets and in the local tests.
 const { ethers } = require("ethers");
 
 const {
@@ -17,7 +12,7 @@ const {
 } = require("./config");
 const { loadAbi } = require("./artifacts");
 
-// The Sepolia token is the Lab 3 MySimpleToken. Only these functions are needed.
+
 const MINIMAL_ERC20_ABI = [
   "function name() view returns (string)",
   "function symbol() view returns (string)",
@@ -29,10 +24,7 @@ const MINIMAL_ERC20_ABI = [
   "function transferFrom(address from, address to, uint256 amount) returns (bool)",
 ];
 
-/**
- * Builds a chain handle from an existing provider and contract addresses.
- * This is the constructor the tests use with the in-process Hardhat network.
- */
+
 function makeChain({
   name,
   provider,
@@ -91,7 +83,7 @@ function makeChain({
       return chain.mst.connect(chain.signerFor(role));
     },
 
-    /** "alice" / "bob" for a configured account, otherwise null. */
+    
     roleOf(address) {
       const configured = configuredRoleFor(address);
       if (configured) return configured;
@@ -110,7 +102,7 @@ function makeChain({
       return provider.getBalance(address);
     },
 
-    /** Reads the MST contract's decimals once and caches them. */
+    
     async mstDecimals() {
       if (!chain.mst) throw new Error(`${cfg.label}: MST_ADDRESS is not configured.`);
       if (chain._decimals === undefined) {
@@ -119,7 +111,7 @@ function makeChain({
       return chain._decimals;
     },
 
-    /** Throws a clear error if the configured MST address has no code. */
+    
     async requireMst() {
       if (!chain.mst) {
         throw new Error(`MST_ADDRESS is not set in .env, but the Sepolia leg escrows MST.`);
@@ -131,7 +123,7 @@ function makeChain({
       return chain.mst;
     },
 
-    /** Throws a clear error if the configured HTLC address has no code. */
+  
     async requireHtlc() {
       const code = await provider.getCode(htlcAddress);
       if (code === "0x") {
@@ -146,10 +138,7 @@ function makeChain({
   return chain;
 }
 
-/**
- * Connects to a live chain from .env: RPC endpoint, expected chain id, HTLC
- * address, and the two wallets. Private keys never leave this function.
- */
+
 async function openProvider(name) {
   const cfg = chainConfig(name);
   const rpcUrl = requireEnv(cfg.rpcEnv);
@@ -192,7 +181,7 @@ async function openProvider(name) {
   return { cfg, provider, signers, addresses };
 }
 
-/** Full chain handle for an already-deployed pair of contracts. */
+
 async function connectChain(name, { needMst = false } = {}) {
   const { cfg, provider, signers, addresses } = await openProvider(name);
   const htlcAddress = requireEnv(cfg.htlcEnv);

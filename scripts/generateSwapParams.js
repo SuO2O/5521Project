@@ -1,8 +1,5 @@
 // Generates the off-chain values a cross-chain HTLC swap needs and prints them
-// as ready-to-paste `.env` lines. No network access is involved.
-//
-//   npm run params
-//   node scripts/generateSwapParams.js
+
 const { ethers } = require("ethers");
 
 function randomBytes32() {

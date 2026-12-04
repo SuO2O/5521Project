@@ -1,6 +1,5 @@
 // B1: deploy ETHHTLC to Arbitrum Sepolia and store its address in .env.
-//
-//   node scripts/deployETHHTLC.js [--account bob] [--confirmations 2] [--no-save-env]
+
 const { parseArgs } = require("node:util");
 
 const { confirmations: configuredConfirmations, maskUrl, envValue } = require("./lib/config");
