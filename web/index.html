@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>COMP5521 · cross-chain HTLC swap</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="title">
+        <h1>Cross-chain HTLC swap</h1>
+        <p>COMP5521 · MST on Ethereum Sepolia ⇄ ETH on Arbitrum Sepolia</p>
+      </div>
+      <div class="wallet">
+        <span id="wallet-status" class="pill">not connected</span>
+        <span id="network-status" class="pill muted">no network</span>
+        <button id="connect" class="primary">Connect MetaMask</button>
+        <button id="disconnect" class="ghost hidden">Disconnect</button>
+        <button id="switch-sepolia" class="ghost">Switch to Sepolia</button>
+        <button id="switch-arbitrum" class="ghost">Switch to Arbitrum</button>
+      </div>
+    </header>
+
+    <main>
+      <div id="config-warning" class="notice hidden"></div>
+
+      <section class="card">
+        <h2>1 · Secret and amounts</h2>
+        <p class="hint">
+          The preimage is a random 32-byte secret. Its keccak256 is the hashlock: the same value is
+          stored in both locks, and only a claim that reveals the preimage can release the asset.
+        </p>
+        <div class="grid inputs">
+          <label>MST amount <input id="mst-amount" type="text" inputmode="decimal" /></label>
+          <label>ETH amount <input id="eth-amount" type="text" inputmode="decimal" /></label>
+          <label>Timelock (seconds) <input id="timelock" type="number" min="60" step="30" /></label>
+          <label>MST margin (seconds) <input id="margin" type="number" min="60" step="30" /></label>
+        </div>
+        <div class="row">
+          <button id="generate" class="primary">Generate new secret</button>
+          <button id="refresh" class="ghost">Refresh state</button>
+          <button id="reset" class="ghost">Reset</button>
+        </div>
+        <dl class="kv">
+          <dt>Preimage</dt>
+          <dd>
+            <code id="preimage" class="secret">—</code>
+            <button id="reveal" class="link hidden">reveal</button>
+          </dd>
+          <dt>Hashlock</dt>
+          <dd><code id="hashlock">—</code></dd>
+          <dt>MST swap id</dt>
+          <dd><code id="mst-swap-id">—</code></dd>
+          <dt>ETH swap id</dt>
+          <dd><code id="eth-swap-id">—</code></dd>
+        </dl>
+      </section>
+
+      <section class="card highlight">
+        <h2>2 · Next action</h2>
+        <p id="next-action">Connect MetaMask to begin.</p>
+        <div id="global-feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="card">
+        <h2>3 · Alice and Bob</h2>
+        <p class="hint">
+          Pick the actor for the next step. The buttons are signed by that account; the
+          network buttons in the header switch between Sepolia and Arbitrum.
+        </p>
+        <label class="toggle">
+          <input id="show-all-actions" type="checkbox" />
+          Show every action (demo) — invalid attempts are sent and revert on-chain
+        </label>
+        <div class="grid two">
+          <article class="mini actor" id="actor-alice">
+            <h3>Alice <span id="actor-alice-badge" class="badge hidden">acting</span></h3>
+            <p class="muted">locks MST · receives ETH</p>
+            <dl class="kv small">
+              <dt>Address</dt><dd><code id="actor-alice-address">—</code></dd>
+              <dt>ETH Sepolia</dt><dd id="actor-alice-eth-sepolia">—</dd>
+              <dt>ETH Arbitrum</dt><dd id="actor-alice-eth-arbitrum">—</dd>
+              <dt>MST Sepolia</dt><dd id="actor-alice-mst">—</dd>
+            </dl>
+            <div class="row wrap">
+              <button id="act-as-alice" class="ghost hidden">Act as Alice</button>
+              <button id="approve-mst" class="ghost hidden">Approve MST</button>
+              <button id="lock-mst" class="primary hidden">Lock MST</button>
+              <button id="claim-eth" class="primary hidden">Claim ETH</button>
+              <button id="refund-mst" class="danger hidden">Refund MST</button>
+            </div>
+            <div id="actor-alice-feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+            <p class="tx" id="actor-alice-note"></p>
+          </article>
+
+          <article class="mini actor" id="actor-bob">
+            <h3>Bob <span id="actor-bob-badge" class="badge hidden">acting</span></h3>
+            <p class="muted">locks ETH · receives MST</p>
+            <dl class="kv small">
+              <dt>Address</dt><dd><code id="actor-bob-address">—</code></dd>
+              <dt>ETH Sepolia</dt><dd id="actor-bob-eth-sepolia">—</dd>
+              <dt>ETH Arbitrum</dt><dd id="actor-bob-eth-arbitrum">—</dd>
+              <dt>MST Sepolia</dt><dd id="actor-bob-mst">—</dd>
+            </dl>
+            <div class="row wrap">
+              <button id="act-as-bob" class="ghost hidden">Act as Bob</button>
+              <button id="verify-mst" class="ghost hidden">Verify Alice's lock</button>
+              <button id="lock-eth" class="primary hidden">Lock ETH</button>
+              <button id="claim-mst" class="primary hidden">Claim MST</button>
+              <button id="refund-eth" class="danger hidden">Refund ETH</button>
+            </div>
+            <div id="actor-bob-feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+            <p class="tx" id="actor-bob-note"></p>
+          </article>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>4 · Locks</h2>
+        <div class="grid two">
+          <article class="mini">
+            <h3>MST lock <span class="chain">Ethereum Sepolia</span></h3>
+            <p class="state" id="mst-state">not created</p>
+            <dl class="kv small">
+              <dt>Amount</dt><dd id="mst-leg-amount">—</dd>
+              <dt>Sender → recipient</dt><dd id="mst-leg-roles">—</dd>
+              <dt>Deadline</dt><dd id="mst-leg-deadline">—</dd>
+              <dt>Hashlock match</dt><dd id="mst-leg-hashlock">—</dd>
+              <dt>Contract</dt><dd id="mst-leg-contract">—</dd>
+            </dl>
+            <p class="tx" id="mst-tx"></p>
+          </article>
+
+          <article class="mini">
+            <h3>ETH lock <span class="chain">Arbitrum Sepolia</span></h3>
+            <p class="state" id="eth-state">not created</p>
+            <dl class="kv small">
+              <dt>Amount</dt><dd id="eth-leg-amount">—</dd>
+              <dt>Sender → recipient</dt><dd id="eth-leg-roles">—</dd>
+              <dt>Deadline</dt><dd id="eth-leg-deadline">—</dd>
+              <dt>Hashlock match</dt><dd id="eth-leg-hashlock">—</dd>
+              <dt>Contract</dt><dd id="eth-leg-contract">—</dd>
+            </dl>
+            <p class="tx" id="eth-tx"></p>
+          </article>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>5 · Chains</h2>
+        <p class="hint">
+          “Escrow holds” is the total across every lock the escrow has ever created, so a
+          finished swap leaves it at 0. A non-zero value means an older lock was never
+          claimed or refunded; once its timelock expires, <code>npm run recover -- --execute</code>
+          refunds it to its sender.
+        </p>
+        <div class="grid two">
+          <article class="mini">
+            <h3>Ethereum Sepolia</h3>
+            <dl class="kv small">
+              <dt>Chain ID</dt><dd id="chain-sepolia-id">—</dd>
+              <dt>Latest block</dt><dd id="chain-sepolia-block">—</dd>
+              <dt>Block time</dt><dd id="chain-sepolia-time">—</dd>
+              <dt>Base fee</dt><dd id="chain-sepolia-basefee">—</dd>
+              <dt>Escrow</dt><dd id="chain-sepolia-escrow">—</dd>
+              <dt>Escrow holds</dt><dd id="chain-sepolia-escrow-balance">—</dd>
+              <dt>MST token</dt><dd id="chain-sepolia-token">—</dd>
+              <dt>MST held</dt><dd id="chain-sepolia-token-balance">—</dd>
+              <dt>Read</dt><dd id="chain-sepolia-status">—</dd>
+            </dl>
+            <div class="row wrap" style="margin-top: 10px">
+              <button id="recover-mst" class="ghost">Refund held MST</button>
+            </div>
+            <p class="tx">Scans recent <code>Locked</code> events for expired MST locks sent by Alice and refunds them to her.</p>
+            <div id="recover-feedback" class="feedback hidden" role="status" aria-live="polite"></div>
+          </article>
+          <article class="mini">
+            <h3>Arbitrum Sepolia</h3>
+            <dl class="kv small">
+              <dt>Chain ID</dt><dd id="chain-arbitrum-id">—</dd>
+              <dt>Latest block</dt><dd id="chain-arbitrum-block">—</dd>
+              <dt>Block time</dt><dd id="chain-arbitrum-time">—</dd>
+              <dt>Base fee</dt><dd id="chain-arbitrum-basefee">—</dd>
+              <dt>Escrow</dt><dd id="chain-arbitrum-escrow">—</dd>
+              <dt>Escrow holds</dt><dd id="chain-arbitrum-escrow-balance">—</dd>
+              <dt>Read</dt><dd id="chain-arbitrum-status">—</dd>
+            </dl>
+          </article>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>6 · Activity</h2>
+        <ol id="log"></ol>
+      </section>
+
+      <footer>
+        <p>
+          MetaMask signs every transaction; the acting account is selected with the
+          <em>Act as</em> buttons. No private key ever reaches this page, and the page never talks to
+          a testnet directly: reads go through the local proxy.
+        </p>
+      </footer>
+    </main>
+
+    <script src="/vendor/ethers.umd.min.js"></script>
+    <script src="/shared/htlc-core.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
+
